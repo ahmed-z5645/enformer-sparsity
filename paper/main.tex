@@ -1,0 +1,679 @@
+\documentclass[11pt]{article}
+
+% ---------------------------------------------------------------------------
+% Portable preamble: compiles with any standard TeX distribution / Overleaf.
+% To retarget for the SC undergraduate stream, swap \documentclass for the
+% required style (e.g. acmart or IEEEtran) -- the body below is style-agnostic.
+% ---------------------------------------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{siunitx}
+\usepackage{xcolor}
+\usepackage{authblk}
+\usepackage[margin=1in]{geometry}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+
+\graphicspath{{figures/}}
+
+% Placeholder callout for figures still to be produced.
+\newcommand{\figplaceholder}[1]{%
+  \fbox{\parbox{0.92\linewidth}{\centering\vspace{1.5em}%
+  \textbf{[FIGURE PLACEHOLDER]}\\[0.4em]#1\vspace{1.5em}}}}
+
+\title{\textbf{Where Does a Genomic Foundation Model Keep Its Capacity?\\
+Magnitude Pruning of Enformer Against Measured Experimental Signal}}
+
+\author[1]{Ahmed Zafar}
+\affil[1]{\normalsize \textit{Affiliation to be completed}\\ \texttt{ahmed.zafar5645@gmail.com}}
+
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Genomic foundation models such as Enformer predict thousands of functional
+genomic tracks directly from DNA sequence, but at a computational cost --
+$\sim$251M parameters, a 196{,}608\,bp receptive field -- that is prohibitive
+for routine or large-scale use. We ask a simple question with practical
+consequences: \emph{which} of those parameters are actually doing work? We
+approach it from two directions. First, in a purely observational
+\textbf{capacity-utilization} study, we instrument the pretrained model with
+forward hooks and measure per-head attention entropy, per-channel activation
+sparsity, and residual-stream growth across all eleven transformer blocks.
+Second, we \textbf{act} on those observations by applying global magnitude
+pruning -- unstructured and structured -- to attention and multi-layer
+perceptron (MLP) sublayers independently, and we evaluate the pruned models not
+against the full model's own outputs but against \emph{measured experimental
+target tracks} (DNase, ATAC, CAGE, ChIP-seq) from the held-out Enformer test
+set. The two analyses converge on one conclusion: the model's capacity is
+partitioned by mechanism and by depth. The MLP sublayers are massively
+over-parameterized -- \textbf{90\% of MLP weights can be deleted with no
+measurable loss of real accuracy} (Pearson $r$ vs.\ ground truth of 0.5167 vs.\
+0.5184 for the full model), and $\sim$50\% sparsity is, if anything, marginally
+beneficial. Attention, by contrast, carries the model's predictive accuracy:
+pruning it costs real correlation from $\sim$45\% sparsity onward, a
+$\sim$13\% relative loss by 90\%. Independently, our observational study finds
+dead MLP channels concentrated in the \emph{early} layers (L0--L2, up to
+$\sim$15\% dead) and diffuse, high-entropy attention heads concentrated in the
+\emph{deep} layers (L8--L10) -- and global magnitude pruning, given a free
+choice, removes weight from exactly those early MLP layers. Two independent
+lenses, one story: a single global sparsity target is the wrong tool, because
+the two sublayer families have opposite compression budgets. We release the
+measurement and pruning pipeline as a model-agnostic tool intended to
+generalize to related architectures such as Borzoi.
+\end{abstract}
+
+\vspace{0.5em}
+\noindent\textbf{Keywords:} genomic foundation models, Enformer, network
+pruning, sparsification, mechanistic interpretability, model compression.
+
+\section{Introduction}
+\label{sec:intro}
+
+Sequence-to-function models have become central tools in regulatory genomics.
+Given only a stretch of DNA, models such as Basenji, Enformer, and Borzoi
+predict cell-type-specific functional signal -- chromatin accessibility,
+transcription-factor binding, histone modification, and gene expression -- at
+near-base-pair resolution across long genomic contexts
+\cite{avsec2021enformer,kelley2020basenji,linder2023borzoi}. Enformer in
+particular couples a convolutional ``tower'' that compresses raw sequence with a
+stack of Transformer blocks that integrate information across a
+196{,}608\,bp receptive field, enabling it to capture the long-range enhancer
+interactions that shorter-context models miss \cite{avsec2021enformer}. The
+result is a genomic \emph{foundation model}: a single pretrained network,
+$\sim$251M parameters in size, that serves as a general-purpose predictor and a
+substrate for downstream fine-tuning.
+
+That capability comes at a cost. The self-attention operation scales with the
+length of the target sequence, the model must be run in full precision to remain
+numerically faithful, and inference over a genome-scale set of intervals is
+expensive in both time and memory. As these models proliferate and grow, a
+recurring and practical question is how much of the network is genuinely
+necessary. The deep-learning literature has repeatedly found that large models
+are heavily over-parameterized and can be pruned to a fraction of their weight
+count with little loss of quality \cite{han2015learning,frankle2019lottery}, and
+that Transformer attention heads in particular are often individually
+removable \cite{michel2019sixteen,voita2019analyzing}. Whether -- and
+\emph{where} -- these findings hold for a genomic foundation model, evaluated
+against real experimental measurements rather than a proxy, has received far
+less attention.
+
+This paper addresses that gap with a two-part study on Enformer.
+
+\begin{enumerate}
+  \item A \textbf{capacity-utilization measurement} (Section~\ref{sec:capacity}):
+  without modifying a single weight, we instrument the pretrained model and
+  quantify how fully each sublayer is used -- attention-head entropy and
+  diffuseness, per-channel MLP activation, and residual-stream norm -- to form
+  hypotheses about \emph{where} the network under-uses its capacity.
+
+  \item A \textbf{pruning intervention against ground truth}
+  (Section~\ref{sec:pruning}): we apply global magnitude pruning to attention
+  and MLP sublayers, separately and jointly, in both unstructured (individual
+  weights) and structured (whole heads/channels) form, sweeping sparsity from
+  0\% to 95\%. Crucially, we score every pruned model against the
+  \emph{measured} experimental target tracks from the official held-out Enformer
+  test set -- so ``accuracy'' means correlation with reality, not fidelity to
+  the unpruned model.
+\end{enumerate}
+
+The contributions are: (i) a quantitative map of Enformer's internal capacity
+utilization that localizes under-used attention to the deep layers and under-used
+MLP width to the early layers; (ii) a ground-truth pruning study showing that
+Enformer's MLP sublayers are compressible to $\sim$90\% sparsity at no accuracy
+cost while attention is not; (iii) a direct cross-validation between the two,
+where the layers flagged as under-used by observation are exactly the layers
+that magnitude pruning empties and that can be emptied for free; and (iv) an
+honest accounting of when \emph{structured} pruning -- the only kind that yields
+speedups on commodity hardware -- is worth its accuracy cost. Together these
+argue that sparsification of genomic foundation models should be
+mechanism-aware: attention and MLP demand different, even opposite, sparsity
+budgets.
+
+\section{Background and Related Work}
+\label{sec:background}
+
+\subsection{The Enformer architecture}
+Enformer \cite{avsec2021enformer} takes a one-hot-encoded DNA sequence of
+196{,}608\,bp and predicts, for each of 896 output bins of 128\,bp, a vector of
+functional signals: 5{,}313 human tracks and 1{,}643 mouse tracks, spanning
+DNase-seq, ATAC-seq, CAGE, and transcription-factor and histone ChIP-seq
+assays. Architecturally it is a hybrid: a convolutional tower progressively
+downsamples the 196{,}608\,bp input to 1{,}536 spatial positions, after which
+\textbf{eleven Transformer blocks} (each with \textbf{8 attention heads}, model
+dimension \textbf{1{,}536}, and an MLP intermediate width of \textbf{3{,}072})
+mix information across the full receptive field, followed by two organism-specific
+output heads. The full model contains $\sim$251.2M parameters, of which the
+Transformer trunk -- the target of this study -- dominates the parameter budget.
+We use the widely mirrored \texttt{EleutherAI/enformer-official-rough} checkpoint
+(a faithful port of the published weights). Figure~\ref{fig:arch} sketches the
+data flow and the two sublayer families we prune.
+
+\begin{figure}[t]
+\centering
+\figplaceholder{Schematic of the Enformer architecture: one-hot DNA
+(196{,}608\,bp) $\rightarrow$ convolutional tower (downsample to 1{,}536
+positions) $\rightarrow$ 11 Transformer blocks (8-head attention + MLP,
+dim 1{,}536, intermediate 3{,}072) $\rightarrow$ human/mouse output heads
+($896 \times 5313$ / $896 \times 1643$). Annotate the attention and MLP
+sublayers as the two pruning targets. \emph{To be produced (vector schematic).}}
+\caption{Enformer architecture and the two sublayer families targeted by
+pruning. \emph{Placeholder -- schematic to be generated.}}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Genomic foundation models}
+Enformer sits within a lineage of sequence-to-function models -- Basenji and
+Basenji2 \cite{kelley2020basenji}, Enformer \cite{avsec2021enformer}, and the
+more recent Borzoi \cite{linder2023borzoi}, which predicts RNA-seq coverage --
+that share the convolution-plus-attention design and the practice of training
+one large model on many assays at once. In parallel, a second family of genomic
+foundation models learns self-supervised representations of DNA
+(e.g.\ nucleotide language models and state-space models such as
+Caduceus \cite{schiff2024caduceus}). Both families are large and increasingly
+deployed at scale, which makes their compressibility a question of direct
+practical interest. Because our pipeline touches the model only through generic
+forward hooks and module-path resolution, it is designed to be repointed at
+Borzoi with a single new specification object.
+
+\subsection{Network pruning and sparsification}
+Pruning removes parameters from a trained network to reduce its size or cost.
+\emph{Magnitude pruning} -- deleting the weights of smallest absolute value -- is
+the canonical, assumption-light baseline \cite{han2015learning}, and the lottery
+ticket hypothesis \cite{frankle2019lottery} showed that such sparse subnetworks
+can be surprisingly capable. A key axis is \emph{structured} vs.\
+\emph{unstructured} pruning: unstructured pruning zeros individual weights and
+yields the best accuracy-per-sparsity but requires specialized sparse kernels to
+realize any speedup, whereas structured pruning removes whole computational units
+(attention heads, MLP channels), producing genuinely smaller dense matrices that
+accelerate on commodity hardware at some accuracy cost. For Transformers
+specifically, prior work has shown many attention heads are individually
+prunable \cite{michel2019sixteen,voita2019analyzing}. Our study brings this lens
+to a genomic foundation model and, unlike fidelity-only analyses, grounds every
+measurement in the real experimental signal the model was trained to predict.
+
+\section{Methods}
+\label{sec:methods}
+
+All experiments use the pretrained \texttt{EleutherAI/enformer-official-rough}
+checkpoint in \texttt{float32} with gradients disabled, on Apple Silicon (MPS
+backend). Because every downstream statistic is collected on MPS, we first
+certified the backend against a CPU reference (Section~\ref{sec:sanity}). The
+measurement and pruning code is organized so that data loading, activation
+collection, pruning, and figure generation are reusable across models.
+
+\subsection{Backend and numerical sanity check}
+\label{sec:sanity}
+Before collecting any statistic on MPS, we verified that the MPS \texttt{float32}
+forward pass reproduces the CPU reference end-to-end to within
+$\sim$\num{1e-5} relative-to-peak error (human head: max abs.\ difference
+\num{5.63e-4}, \num{5.13e-6} relative to peak output; mouse head: \num{4.08e-4},
+\num{1.01e-5} relative). A layer-by-layer localization shows relative drift
+first appearing at the convolutional tower and then remaining flat across all
+eleven Transformer blocks with no single-op jump -- the monotonic
+absolute-difference growth with constant relative-to-peak error that is
+characteristic of benign \texttt{float32} accumulation, not a broken backend
+kernel. This certifies that the activity distributions below reflect the model,
+not the hardware.
+
+\subsection{Data}
+\label{sec:data}
+For the capacity study we sample 64 real windows of 196{,}608\,bp from the hg38
+reference genome (\texttt{seed=0}), filtering out N-heavy regions. Real sequence
+is used deliberately: synthetic uniform-ACGT input produces misleading
+dead-channel rates.
+
+For the pruning study we evaluate on the \textbf{official held-out Enformer test
+intervals} (the Basenji2 test split; 1{,}937 regions of 196{,}608\,bp each), from
+which we use a seeded subset of \textbf{256 regions}. The critical enabler is
+the \emph{ground truth}: the measured experimental target tracks are available as
+a free Hugging Face mirror (\texttt{yangyz1230/space}, an HDF5 release of the
+original Basenji2/Enformer test data), providing the $896 \times 5313$ human
+signal matrix per interval. We proved coordinate alignment before scoring: our
+hg38 extraction of each interval matches the mirror's stored one-hot sequence
+\emph{bit-for-bit} (Enformer input = the bed interval padded 32{,}768\,bp on each
+side; the central 896 output bins align $1{:}1$ with the targets), and the full
+model reproduces Enformer's known per-assay accuracy ordering
+(Section~\ref{sec:gate}). Per-track assay labels come from the mirror's
+\texttt{targets\_human\_sorted.txt}.
+
+\subsection{Capacity-utilization measurement}
+\label{sec:capacity-methods}
+We attach forward hooks at automatically resolved module paths -- the post-ReLU
+MLP intermediate (3{,}072-d), the attention submodule, and each block's output
+(residual stream) -- and never modify the architecture or weights. Because
+enformer-pytorch does not expose post-softmax attention weights, we install a
+localized, per-instance monkey-patch of \texttt{Attention.forward} to stash them.
+Over the 64 windows we compute four statistics:
+\begin{itemize}
+  \item \textbf{Attention entropy} $H$ (nats) per (layer, head), the Shannon
+  entropy of the post-softmax attention distribution, reduced online in CPU
+  \texttt{float64} for numerical stability; a uniform distribution over 1{,}536
+  positions has ceiling $\approx 7.34$ nats.
+  \item \textbf{Attention diffuseness}, the fraction of key positions needed to
+  accumulate 90\% of attention mass (low = concentrated/specialized).
+  \item \textbf{Dead MLP channels}, the fraction of the 3{,}072 intermediate
+  channels per layer with mean $|\text{activation}| < \num{1e-6}$. This exact-zero
+  criterion is robust to the tiny cross-backend disagreement at MLP activation
+  sites because truly dead ReLU channels read $\approx 0$ on both CPU and MPS.
+  \item \textbf{Residual-stream norm} per layer.
+\end{itemize}
+
+\subsection{Magnitude pruning}
+\label{sec:pruning-methods}
+We prune the Linear layers of the Transformer trunk, grouped into
+\textbf{attention} (the $q/k/v$ and output projections), \textbf{MLP} (the
+feed-forward Linears), and \textbf{both}. For each target group and each sparsity
+level we prune \emph{from clean weights} (restoring an original-state snapshot
+between levels, so results are non-cumulative), run the forward pass over all
+evaluation windows, and score the predictions.
+
+\paragraph{Unstructured pruning.} We use textbook \emph{global} magnitude
+pruning: a single threshold is the $|\text{weight}|$ value at the target-sparsity
+quantile over all weights in the group, and every weight at or below it is zeroed
+in place; biases are left intact. We compute the threshold on CPU because
+PyTorch's built-in \texttt{global\_unstructured} indexes into a concatenation of
+all weights and hits an out-of-bounds bug on the MPS backend at this scale. We
+sweep sparsity from 0\% to 95\% in 5\% steps.
+
+\paragraph{Structured pruning.} We remove whole computational units by magnitude.
+For \textbf{attention heads}, each (layer, head) is scored by the L2 norm of its
+$q/k/v$ rows and output-projection columns, and the smallest-scoring fraction of
+heads (ranked globally across all layers) is zeroed -- including the head's output
+pathway. For \textbf{MLP channels}, each intermediate channel is scored by the
+norm of its input row plus output column, and the smallest-scoring fraction
+(ranked globally) is zeroed. Both sweep the same 0--95\% grid.
+
+\paragraph{Layer localization.} At a fixed 50\% global budget we record the
+\emph{realized} per-layer weight sparsity for attention and MLP separately, to
+show \emph{where} an unconstrained global threshold chooses to remove weight.
+
+\subsection{Evaluation metric}
+\label{sec:metric}
+For each test region Enformer outputs an $896 \times 5313$ matrix. Our accuracy
+metric is the \textbf{Pearson correlation $r$} between predicted and measured
+signal, computed per track along the 896-bin axis and then averaged over tracks
+and windows (zero-variance tracks are skipped). We report the overall mean and a
+breakdown by assay type. This within-window estimator is used consistently for
+the baseline and all pruned models, so every comparison is on a common ruler.
+(The Enformer paper's headline $\sim$0.62 uses an across-all-positions estimator
+that runs slightly higher; the absolute baseline is estimator-dependent, but all
+pruning conclusions are relative to our measured baseline of 0.5184.) We also
+report a normalized MSE, $\text{nMSE} = \text{mean}((\hat{y}-y)^2)/\text{mean}(y^2)$,
+as a complementary error view.
+
+\section{Results}
+\label{sec:results}
+
+\subsection{The full model reproduces Enformer's real accuracy}
+\label{sec:gate}
+Before pruning, we confirmed the pipeline against ground truth. The unpruned
+model attains an overall Pearson $r$ of \textbf{0.5184} vs.\ the measured targets,
+with the expected per-assay ordering -- DNase highest, histone ChIP-seq lowest
+(Table~\ref{tab:assay}). A misaligned pipeline (wrong padding, bin crop, or
+track order) would collapse this to $\approx 0$; the correct assay signature is
+strong evidence that interval alignment and track ordering are right.
+
+\begin{table}[t]
+\centering
+\caption{Full (unpruned) model accuracy against measured experimental targets,
+Pearson $r$ over 896 bins averaged across 5{,}313 human tracks
+($n=256$ held-out test regions).}
+\label{tab:assay}
+\begin{tabular}{lccccc}
+\toprule
+Overall & DNase & ATAC & CAGE & TF ChIP & Histone ChIP \\
+\midrule
+\textbf{0.518} & 0.699 & 0.502 & 0.497 & 0.501 & 0.483 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Capacity utilization: two non-overlapping stories}
+\label{sec:capacity}
+The observational study reveals that under-used capacity is split by mechanism
+\emph{and} by depth.
+
+\paragraph{Attention grows diffuse with depth.} Attention-head entropy rises
+clearly across the stack (Figure~\ref{fig:entropy}): layers 0--3 hold the most
+concentrated heads (L0\,H0 is the global minimum, needing only 2.1\% of positions
+for 90\% of its mass), while layers 9--10 are almost uniformly high-entropy
+(L10\,H5 = 6.78 nats, near the 7.34-nat uniform ceiling). The diffuseness metric
+agrees independently (Figure~\ref{fig:attnsparsity}), cross-validating the
+finding: \textbf{19 heads are top-quartile on both entropy and diffuseness, and
+they concentrate in layers L7--L10}. The whole-layer diffuseness ranking flags
+L8, L9, and L10 as the least information-dense attention layers.
+
+\paragraph{Dead MLP width lives in the early layers.} The fraction of MLP
+intermediate channels that are effectively dead (mean $|\text{activation}| <
+\num{1e-6}$) is concentrated at the \emph{start} of the network
+(Figure~\ref{fig:dead}): L0 and L1 are $\sim$15\% dead, L2 is 9\%, and the
+fraction decays to $\leq 1\%$ by the deep layers, averaging 5.7\% overall. The
+residual-stream norm grows smoothly with depth (5{,}069 at L0 to 6{,}551 at L10,
+Figure~\ref{fig:resid}) with no anomalous layer.
+
+The takeaway from observation alone: under-used \textbf{attention} lives in the
+\textbf{deep} layers, under-used \textbf{MLP width} lives in the \textbf{early}
+layers, and the two do not overlap -- already a hint that a single global
+sparsity setting is the wrong instrument.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.9\linewidth]{01_attention_entropy.png}
+\caption{Attention-head entropy (nats) across the 11 blocks $\times$ 8 heads.
+Entropy rises with depth; early layers hold concentrated, specialized heads while
+layers 9--10 approach the uniform ceiling ($\approx 7.34$ nats over 1{,}536
+positions).}
+\label{fig:entropy}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.9\linewidth]{02_dead_channels.png}
+\caption{Fraction of dead MLP intermediate channels
+(mean $|\text{activation}| < \num{1e-6}$) per layer. Dead width concentrates in
+the early blocks (L0/L1 $\approx 15\%$) and vanishes by the deep layers
+(mean 5.7\%).}
+\label{fig:dead}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\begin{subfigure}{0.48\linewidth}
+  \includegraphics[width=\linewidth]{04_attention_sparsity.png}
+  \caption{Attention diffuseness (fraction of keys for 90\% mass).}
+  \label{fig:attnsparsity}
+\end{subfigure}\hfill
+\begin{subfigure}{0.48\linewidth}
+  \includegraphics[width=\linewidth]{03_residual_norm.png}
+  \caption{Residual-stream norm by layer.}
+  \label{fig:resid}
+\end{subfigure}
+\caption{Complementary capacity views. (a) Diffuseness mirrors entropy: late
+layers spread attention mass widely (L10 heads need $>$55\% of keys), an
+independent confirmation that deep attention is under-specialized. (b) The
+residual norm grows monotonically with depth, a clean baseline with no anomalous
+layer.}
+\label{fig:capacity2}
+\end{figure}
+
+\subsection{Pruning against ground truth: the MLP is nearly free to delete}
+\label{sec:pruning}
+Acting on the weights and scoring against reality tells the same story far more
+sharply (Figure~\ref{fig:acc}, Table~\ref{tab:sweep}).
+
+\begin{table}[t]
+\centering
+\caption{Unstructured global magnitude pruning: human-head Pearson $r$ vs.\
+measured ground truth at selected sparsities (full model $=0.5184$).}
+\label{tab:sweep}
+\begin{tabular}{lccc}
+\toprule
+Sparsity & Attention & MLP & Both \\
+\midrule
+0\%  & 0.5184 & 0.5184 & 0.5184 \\
+30\% & 0.5158 & 0.5185 & 0.5174 \\
+40\% & 0.5111 & 0.5186 & 0.5142 \\
+50\% & 0.4986 & \textbf{0.5187} & 0.5052 \\
+60\% & 0.4815 & 0.5186 & 0.4895 \\
+70\% & 0.4660 & 0.5183 & 0.4752 \\
+80\% & 0.4533 & 0.5177 & 0.4635 \\
+90\% & 0.4491 & 0.5167 & 0.4592 \\
+95\% & 0.4499 & 0.5156 & 0.4568 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{MLP: no measurable cost, anywhere.} Deleting MLP weights costs
+essentially nothing across the entire sweep. At \textbf{90\% sparsity the real
+accuracy is 0.5167 vs.\ 0.5184} (a drop of 0.0017); at 95\% it is 0.5156. Between
+$\sim$30--55\% sparsity the pruned MLP is, if anything, \emph{marginally better}
+than the full model (0.5187) -- a signature of mild over-parameterization where
+removing small weights denoises the prediction. Real accuracy never drops by
+even 0.01, at any sparsity up to 95\%.
+
+\paragraph{Attention: this is where accuracy lives.} Pruning attention degrades
+real accuracy monotonically: it crosses a 0.01 drop at 45\% sparsity, 0.02 at
+55\%, and 0.05 at 70\%, bottoming near $r = 0.449$ -- a $\sim$13\% relative loss.
+The ``both'' curve tracks attention, not the MLP, confirming that attention is the
+binding constraint when a single global budget is applied to the whole trunk. The
+nMSE view (Figure~\ref{fig:mse}) tells the identical story with error rising
+instead of correlation falling.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\linewidth]{01_accuracy_vs_sparsity.png}
+\caption{The money plot. Pearson $r$ vs.\ measured ground truth as a function of
+weight sparsity, for attention-only, MLP-only, and both. The dotted line is the
+full model (0.518). The MLP curve stays on the line to 95\% sparsity; the
+attention curve peels off from $\sim$45\%. ``Both'' follows attention.}
+\label{fig:acc}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\linewidth]{02_mse_vs_truth.png}
+\caption{Normalized MSE vs.\ ground truth under the same sweep -- the same
+conclusion viewed as error growth: MLP error is nearly flat; attention error
+climbs steeply past $\sim$45\% sparsity.}
+\label{fig:mse}
+\end{figure}
+
+\subsection{Where pruning lands: the observational and interventional studies agree}
+\label{sec:crossval}
+Given a free choice, global magnitude pruning removes weight from exactly the
+layers the capacity study flagged. At a 50\% global budget
+(Figure~\ref{fig:bylayer}), the deletions concentrate in the \textbf{early MLP
+layers} -- L0--L2 reach 0.61--0.64 realized sparsity, falling to $\approx 0.44$
+in the deep layers -- while attention is pruned almost uniformly (0.44--0.47
+across all layers). Those early MLP layers are precisely the dead-channel layers
+of Figure~\ref{fig:dead}. The cross-validation is therefore complete and mutually
+reinforcing: an observational metric (dead channels) and an interventional one
+(where a global threshold cuts, and at what accuracy cost) independently identify
+the same under-used capacity, and the intervention proves it is genuinely unused
+-- deleting it costs \emph{zero} real accuracy.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\linewidth]{03_sparsity_by_layer.png}
+\caption{Realized per-layer weight sparsity at a 50\% global budget. Magnitude
+pruning empties the early MLP layers hardest (L0--L2 at 0.61--0.64), while
+attention is pruned near-uniformly -- matching the early-MLP dead-channel
+localization of the capacity study.}
+\label{fig:bylayer}
+\end{figure}
+
+\subsection{Structured vs.\ unstructured pruning}
+\label{sec:structured}
+Whether to delete individual weights or whole units matters for practice, because
+only whole-unit removal yields speedups on commodity hardware
+(Figure~\ref{fig:struct}). For the \textbf{MLP}, unstructured pruning wins
+everywhere (at 95\%, 0.516 unstructured vs.\ 0.492 for structured channel
+removal), and the MLP barely cares either way until $\sim$85\%. For
+\textbf{attention}, the two methods \emph{cross at $\sim$55--60\% sparsity}: below
+it unstructured is slightly better, but above it structured head-removal degrades
+more gracefully (at 95\%, 0.468 for structured heads vs.\ 0.450 unstructured) --
+removing whole low-magnitude heads is the cleaner cut at aggressive budgets, a
+result consistent with the head-redundancy literature
+\cite{michel2019sixteen,voita2019analyzing}.
+
+We state the practical reading plainly: structured pruning is \emph{not} more
+accurate than unstructured in the practical regime. Its real advantage is
+orthogonal to these accuracy curves -- whole-unit removal produces literally
+smaller dense matrices and thus real speed and memory savings on ordinary
+hardware, whereas an unstructured zero still occupies the matrix and is multiplied
+anyway unless specialized sparse kernels are available.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\linewidth]{04_structured_vs_unstructured_truth.png}
+\caption{Structured (dashed) vs.\ unstructured (solid) pruning against ground
+truth, for attention and MLP. Unstructured MLP dominates throughout; for
+attention the curves cross near 55--60\% sparsity, beyond which structured
+head-removal is the cleaner cut.}
+\label{fig:struct}
+\end{figure}
+
+\section{Discussion}
+\label{sec:discussion}
+
+\paragraph{Enformer's capacity is partitioned, not uniform.} The central finding
+is that a genomic foundation model does not distribute its ``useful'' parameters
+evenly. Its MLP sublayers -- which hold the majority of trunk parameters -- are
+so over-parameterized that 90\% of their weights can be removed with no
+measurable loss of real predictive accuracy, and pruning to $\sim$50\% is
+marginally beneficial. Its attention sublayers are the opposite: they carry the
+predictive accuracy, and pruning them past $\sim$45\% degrades real correlation
+with experimental signal. This partition holds against the measured biological
+ground truth, not merely against the model's own outputs, which strengthens it
+considerably: the redundancy is real, not an artifact of a self-referential
+metric. Indeed, the MLP-redundancy claim is \emph{stronger} on real data than in
+a fidelity-only analysis, because a slight denoising effect makes some pruned
+MLPs edge above the full model on ground-truth correlation.
+
+\paragraph{A single global sparsity target is the wrong tool.} Because attention
+and MLP have opposite compression budgets, any sparsification recipe that applies
+one global sparsity to the whole trunk is dominated by the attention bottleneck
+and leaves most of the MLP's compressibility on the table. A mechanism-aware
+schedule -- aggressive on MLP, conservative on attention -- is strictly better.
+This is a concrete, actionable prescription for anyone compressing Enformer-class
+models for deployment.
+
+\paragraph{Two lenses, one conclusion, and a note on interpretability.} The value
+of pairing an observational capacity study with an interventional pruning study
+is that neither alone is conclusive. Dead channels and diffuse attention are
+\emph{suggestive} of unused capacity but could reflect a metric artifact; pruning
+accuracy is \emph{decisive} but does not explain \emph{why}. Together they close
+the loop: the layers observation calls under-used are exactly the layers
+intervention empties for free. This is a modest but genuine step toward
+mechanistic interpretability of genomic models -- localizing function (and its
+absence) to specific sublayers and depths -- and it suggests the early
+convolution-adjacent MLP blocks act largely as a wide, sparsely-used projection,
+while the deep attention layers, despite their diffuse appearance, still perform
+integration that the prediction depends on.
+
+\paragraph{Relation to the broader field.} Our results echo the general
+finding that large Transformers are over-parameterized and that many attention
+heads are removable \cite{han2015learning,frankle2019lottery,michel2019sixteen},
+but they refine it for the genomic setting in two ways. First, the compressibility
+is highly \emph{non-uniform across sublayer type}, to a degree that makes global
+pruning clearly suboptimal. Second, because these models are evaluated by
+correlation with noisy experimental assays rather than by classification
+accuracy, there is genuine headroom for pruning to \emph{improve} calibration by
+removing small, noise-fitting weights -- an effect we observe directly in the MLP.
+As genomic foundation models grow toward Borzoi and beyond, mechanism-aware
+sparsification offers a path to deploy them at a fraction of their cost.
+
+\section{Limitations and Future Work}
+\label{sec:limitations}
+Several caveats bound our claims and point to next steps.
+\begin{itemize}
+  \item \textbf{No fine-tuning.} Ours is a one-shot prune-and-evaluate protocol.
+  Fine-tuning after pruning would almost certainly lift the attention curve and
+  push the ``free'' sparsity frontier higher; we report the conservative,
+  no-recovery bound.
+  \item \textbf{Evaluation subset.} We use 256 of 1{,}937 held-out test regions.
+  The baseline is stable (a 24-region gate gives 0.5175 vs.\ 0.5184 on 256), so we
+  expect only marginal movement at full scale.
+  \item \textbf{Estimator choice.} Our within-window Pearson estimator is
+  internally consistent but runs below the paper's across-all-positions $\sim$0.62;
+  a post-hoc recompute from cached predictions would reconcile the absolute
+  baseline without affecting any relative conclusion.
+  \item \textbf{Single architecture and organism.} We study Enformer's human head.
+  The pipeline is deliberately model-agnostic (hooks and resolved module paths
+  only); replicating on Borzoi and on the mouse head would test whether the
+  early-MLP-dead / late-attention-diffuse split is architecture-general or
+  Enformer-specific.
+  \item \textbf{Per-assay pruning tolerance.} A natural extension is
+  accuracy-vs-sparsity resolved by assay type, to test whether CAGE, DNase, and
+  ChIP tracks tolerate pruning differently.
+\end{itemize}
+
+\section{Conclusion}
+\label{sec:conclusion}
+We mapped where a genomic foundation model keeps its capacity, using two
+independent methods that agree. Enformer's MLP sublayers are massively
+over-parameterized -- $\sim$90\% of their weights are deletable with no measurable
+loss of accuracy against measured experimental signal, and the surplus lives in
+the early layers exactly where an observational capacity study finds dead
+channels. Its attention sublayers, especially in the deep layers, are diffuse yet
+load-bearing: they carry the predictive accuracy, and pruning them costs real
+correlation from $\sim$45\% sparsity onward. The practical consequence is that
+sparsification of Enformer-class models should be mechanism-aware rather than
+global, and that structured head removal is the right tool only in the aggressive
+attention regime where its hardware speedups justify a modest accuracy cost. We
+release the measurement-and-pruning pipeline as a reusable, model-agnostic tool
+for extending this analysis to the next generation of genomic foundation models.
+
+\section*{Reproducibility}
+The full pipeline -- data loading and coordinate-alignment proof
+(\texttt{load\_h5\_test\_windows}), capacity measurement
+(\texttt{enformer\_capacity.py}), magnitude pruning
+(\texttt{enformer\_pruning.py}), the full-model ground-truth gate
+(\texttt{gate\_fullmodel.py}), and the overnight sweep driver
+(\texttt{run\_pruning\_truth.py}) -- is available in the project repository,
+along with the raw metric JSONs and per-figure summaries. Ground-truth targets
+are the open \texttt{yangyz1230/space} mirror; sequence is hg38; all runs use
+\texttt{seed=0}.
+
+\begin{thebibliography}{99}
+
+\bibitem{avsec2021enformer}
+Avsec, \v{Z}., Agarwal, V., Visentin, D., et al.
+\newblock Effective gene expression prediction from sequence by integrating
+long-range interactions.
+\newblock \emph{Nature Methods}, 18:1196--1203, 2021.
+
+\bibitem{kelley2020basenji}
+Kelley, D. R.
+\newblock Cross-species regulatory sequence activity prediction.
+\newblock \emph{PLOS Computational Biology}, 16(7):e1008050, 2020.
+
+\bibitem{linder2023borzoi}
+Linder, J., Srivastava, D., Yuan, H., Agarwal, V., Kelley, D. R.
+\newblock Predicting RNA-seq coverage from DNA sequence as a unifying model of
+gene regulation (Borzoi).
+\newblock \emph{bioRxiv}, 2023.
+
+\bibitem{han2015learning}
+Han, S., Pool, J., Tran, J., Dally, W. J.
+\newblock Learning both weights and connections for efficient neural networks.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)},
+2015.
+
+\bibitem{frankle2019lottery}
+Frankle, J., Carbin, M.
+\newblock The lottery ticket hypothesis: Finding sparse, trainable neural
+networks.
+\newblock In \emph{International Conference on Learning Representations (ICLR)},
+2019.
+
+\bibitem{michel2019sixteen}
+Michel, P., Levy, O., Neubig, G.
+\newblock Are sixteen heads really better than one?
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)},
+2019.
+
+\bibitem{voita2019analyzing}
+Voita, E., Talbot, D., Moiseev, F., Sennrich, R., Titov, I.
+\newblock Analyzing multi-head self-attention: Specialized heads do the heavy
+lifting, the rest can be pruned.
+\newblock In \emph{Proceedings of the 57th Annual Meeting of the Association for
+Computational Linguistics (ACL)}, 2019.
+
+\bibitem{schiff2024caduceus}
+Schiff, Y., Kao, C.-H., Gokaslan, A., Dao, T., Gu, A., Kuleshov, V.
+\newblock Caduceus: Bi-directional equivariant long-range DNA sequence modeling.
+\newblock In \emph{International Conference on Machine Learning (ICML)}, 2024.
+
+\end{thebibliography}
+
+\end{document}
