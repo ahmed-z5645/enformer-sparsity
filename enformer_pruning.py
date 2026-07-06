@@ -62,6 +62,110 @@ def load_test_windows(fasta_path: str, tsv_path: str = "data/human_intervals.tsv
 
 
 # --------------------------------------------------------------------------------------
+# GROUND-TRUTH targets (yangyz1230/space HF mirror of the Basenji2/Enformer H5 data).
+# This unlocks TRUE accuracy (Pearson r vs the measured experimental signal) instead of the
+# fidelity-to-full-model proxy: the mirror ships the 896x5313 human target tracks per test
+# interval, free, with no GCP/requester-pays. The bed gives the 131,072-bp Basenji interval and
+# an explicit h5_idx; Enformer's 196,608-bp input is that interval padded 32,768 bp each side,
+# and its central 896 output bins line up 1:1 with the h5 targets (both are the central 896).
+# --------------------------------------------------------------------------------------
+INPUT_LEN = 196_608          # Enformer input length (bp)
+TARGET_BINS = 896            # Enformer output bins (== Basenji target bins)
+SPACE_PAD = (INPUT_LEN - 131_072) // 2   # 32,768 bp added each side of the bed interval
+
+
+def _fetch_padded(fa, chrom, start, end) -> str:
+    """Sequence for [start,end); clamp to chromosome and pad out-of-range ends with 'N'.
+
+    pyfaidx treats negative indices as from-the-end, so we must clamp by hand. N pads encode to
+    all-zero one-hot rows (str_to_one_hot), the same convention Basenji used at chromosome edges.
+    """
+    L = len(fa[chrom])
+    a, b = max(0, start), min(L, end)
+    seq = str(fa[chrom][a:b])
+    left, right = a - start, end - b          # >0 only when start<0 / end>L
+    if left > 0:
+        seq = "N" * left + seq
+    if right > 0:
+        seq = seq + "N" * right
+    return seq
+
+
+def _find_target_key(h5file):
+    """Locate the (N, 896, 5313) target dataset in an opened h5 file, by shape."""
+    import h5py
+    for k in h5file.keys():
+        d = h5file[k]
+        if isinstance(d, h5py.Dataset) and d.ndim == 3 and d.shape[-1] == 5313:
+            return k
+    # fall back: any 3-D dataset whose middle axis is the bin count
+    for k in h5file.keys():
+        d = h5file[k]
+        if isinstance(d, h5py.Dataset) and d.ndim == 3 and TARGET_BINS in d.shape:
+            return k
+    raise KeyError(f"no target-shaped dataset in h5; keys={list(h5file.keys())}")
+
+
+def load_h5_test_windows(fasta_path: str,
+                         bed_path: str = "data/space/human_test.bed",
+                         h5_path: str = "data/space/human_test.h5",
+                         n=None, seed: int = 0, pad: int = SPACE_PAD):
+    """Return (windows, targets) aligned 1:1 for true-accuracy scoring.
+
+    windows: list of (chrom, input_start, seq_str), each `INPUT_LEN` bp (bed interval padded).
+    targets: float32 array (n, 896, 5313) of measured human tracks, pulled from the h5 by h5_idx.
+    Window i and target row i are the SAME interval, so pred[i] is scored directly against
+    targets[i]. Sampling is seeded and kept in lockstep so alignment can never drift.
+    """
+    import csv
+    import h5py
+    from pyfaidx import Fasta
+
+    rows = []
+    with open(bed_path) as f:
+        for r in csv.DictReader(f, delimiter="\t"):
+            if r["split"] == "test":
+                rows.append((r["chrom"], int(r["start"]), int(r["end"]), int(r["h5_idx"])))
+    log(f"{len(rows)} test intervals in {bed_path}")
+    if n is not None and n < len(rows):
+        rng = np.random.default_rng(seed)
+        sel = sorted(rng.choice(len(rows), size=n, replace=False))
+        rows = [rows[i] for i in sel]
+        log(f"sampled {n} (seed {seed})")
+
+    fa = Fasta(fasta_path)
+    windows, keep_idx = [], []
+    for chrom, start, end, hi in rows:
+        if chrom not in fa:
+            continue
+        istart, iend = start - pad, end + pad     # width 131072 + 2*pad = INPUT_LEN
+        windows.append((chrom, istart, _fetch_padded(fa, chrom, istart, iend)))
+        keep_idx.append(hi)
+    assert all(len(s) == INPUT_LEN for _, _, s in windows), "window length != INPUT_LEN"
+
+    with h5py.File(h5_path, "r") as h:
+        tkey = _find_target_key(h)
+        # h5 fancy-indexing needs ascending indices; keep_idx is already ascending (bed order),
+        # but sort defensively and invert afterwards so targets stay aligned to `windows`.
+        order = np.argsort(keep_idx)
+        idx_sorted = [keep_idx[i] for i in order]
+        tg = h[tkey][idx_sorted]
+        targets = tg[np.argsort(order)].astype(np.float32)
+    log(f"loaded targets {targets.shape} from {h5_path}:{tkey}")
+    return windows, targets
+
+
+def load_target_types(targets_path: str = "data/space/targets_human_sorted.txt"):
+    """Per-track assay type (DNASE/CAGE/ATAC/ChIP...) for the 5313 human tracks, in model order."""
+    import csv
+    types = []
+    with open(targets_path) as f:
+        for r in csv.DictReader(f, delimiter="\t"):
+            types.append(r.get("track_type", "?"))
+    return np.array(types)
+
+
+# --------------------------------------------------------------------------------------
 # Locating the prunable Linear layers (attention vs MLP), per transformer block.
 # Resolved by isinstance(nn.Linear) so we never hard-code submodule indices: enformer-pytorch
 # block i is (Residual(Sequential(LayerNorm, Attention=fn[1], ...)),
@@ -341,6 +445,132 @@ def save_results(results: dict, outdir: str = "results_pruning", fname: str = "p
     os.makedirs(outdir, exist_ok=True)
     with open(f"{outdir}/{fname}", "w") as f:
         json.dump(results, f, indent=2)
+
+
+# --------------------------------------------------------------------------------------
+# TRUE-ACCURACY scoring (Pearson r vs measured experimental targets). The sweep machinery is
+# reused verbatim: passing ref_pred = {"human": targets} makes fidelity_metrics compute pred-vs-
+# truth instead of pred-vs-full-model. At sparsity 0 this yields the full model's REAL accuracy
+# (~0.6 mean across tracks), and the curves show how that real accuracy degrades with pruning.
+# The figures/summaries below are the truth-aware counterparts (absolute r, drop from baseline).
+# --------------------------------------------------------------------------------------
+def pearson_per_track_vec(pred: np.ndarray, ref: np.ndarray) -> np.ndarray:
+    """Per-track Pearson r (mean over windows), shape (n_tracks,). pred/ref: (n,896,tracks)."""
+    p = pred.astype(np.float64) - pred.astype(np.float64).mean(axis=1, keepdims=True)
+    r = ref.astype(np.float64) - ref.astype(np.float64).mean(axis=1, keepdims=True)
+    num = (p * r).sum(axis=1)
+    den = np.sqrt((p * p).sum(axis=1) * (r * r).sum(axis=1))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        corr = num / den                          # (n_windows, n_tracks)
+    return np.nanmean(corr, axis=0)               # (n_tracks,)
+
+
+def accuracy_by_type(pred_human: np.ndarray, target_human: np.ndarray, types: np.ndarray) -> dict:
+    """Mean Pearson-vs-truth overall and per assay type (DNASE/CAGE/ChIP/...)."""
+    per_track = pearson_per_track_vec(pred_human, target_human)
+    out = {"overall": float(np.nanmean(per_track)), "n_tracks": int(per_track.size)}
+    for t in sorted(set(types.tolist())):
+        out[t] = float(np.nanmean(per_track[types == t]))
+    return out
+
+
+def make_truth_figures(results: dict, outdir: str = "results_truth"):
+    """Truth-aware versions of figs 1-3: absolute Pearson-vs-truth (and nMSE) vs sparsity."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    os.makedirs(outdir, exist_ok=True)
+    targets = results["targets"]
+    colors = {"attention": "tab:blue", "mlp": "tab:orange", "both": "tab:green",
+              "attention_heads": "tab:blue", "mlp_channels": "tab:orange"}
+    base = results.get("baseline_human")          # full-model accuracy vs truth
+
+    def series(tgt, key):
+        return [m[key] for m in results["metrics"][tgt]]
+
+    # 1. accuracy (Pearson vs truth) vs sparsity
+    fig, ax = plt.subplots(figsize=(7, 5))
+    for tgt in targets:
+        x = results["realized_sparsity"][tgt]
+        ax.plot(x, series(tgt, "pearson_human"), marker="o",
+                color=colors.get(tgt, "gray"), label=tgt)
+    if base is not None:
+        ax.axhline(base, color="crimson", ls=":", lw=1.2,
+                   label=f"full model = {base:.3f}")
+    ax.set_xlabel("realized weight sparsity")
+    ax.set_ylabel("Pearson r vs ground truth (human)")
+    ax.set_title("True accuracy vs magnitude-pruning sparsity")
+    ax.grid(alpha=0.3); ax.legend(fontsize=8)
+    fig.tight_layout(); fig.savefig(f"{outdir}/01_accuracy_vs_sparsity.png", dpi=150); plt.close(fig)
+
+    # 2. normalized MSE vs truth
+    fig, ax = plt.subplots(figsize=(7, 5))
+    for tgt in targets:
+        x = results["realized_sparsity"][tgt]
+        ax.plot(x, series(tgt, "nmse_human"), marker="o",
+                color=colors.get(tgt, "gray"), label=tgt)
+    ax.set_xlabel("realized weight sparsity")
+    ax.set_ylabel("normalized MSE vs ground truth (human)")
+    ax.set_yscale("symlog", linthresh=1e-3)
+    ax.set_title("Prediction error vs ground truth vs sparsity")
+    ax.grid(alpha=0.3); ax.legend(fontsize=8)
+    fig.tight_layout(); fig.savefig(f"{outdir}/02_mse_vs_truth.png", dpi=150); plt.close(fig)
+
+    # 3. where pruning lands (identical to fidelity version; carried if present)
+    lm = results.get("layermap")
+    if lm:
+        L = len(lm["attention"]); x = np.arange(L); w = 0.4
+        fig, ax = plt.subplots(figsize=(8, 4))
+        ax.bar(x - w / 2, lm["attention"], w, label="attention", color="tab:blue")
+        ax.bar(x + w / 2, lm["mlp"], w, label="mlp", color="tab:orange")
+        ax.axhline(results.get("layermap_level", 0.5), color="crimson", ls="--", lw=1)
+        ax.set_xlabel("transformer layer"); ax.set_ylabel("realized weight sparsity")
+        ax.set_title("Where magnitude pruning removes weights")
+        ax.set_xticks(x); ax.grid(alpha=0.3, axis="y"); ax.legend(fontsize=8)
+        fig.tight_layout(); fig.savefig(f"{outdir}/03_sparsity_by_layer.png", dpi=150); plt.close(fig)
+
+
+def write_truth_summary(results: dict, outdir: str = "results_truth"):
+    os.makedirs(outdir, exist_ok=True)
+    lines = []
+    def emit(s=""):
+        lines.append(s); print(s, flush=True)
+
+    base = results.get("baseline_human")
+    emit("=" * 72)
+    emit("MAGNITUDE-PRUNING vs TRUE ACCURACY SUMMARY (Enformer)")
+    emit(f"eval: {results.get('eval_set', 'official held-out test intervals')}")
+    emit("accuracy = Pearson r vs MEASURED experimental targets (human head)")
+    if base is not None:
+        emit(f"full-model accuracy (sparsity 0) = {base:.4f}")
+    if results.get("baseline_by_type"):
+        bt = results["baseline_by_type"]
+        emit("  by assay: " + "  ".join(f"{k}={bt[k]:.3f}" for k in bt if k not in ("overall", "n_tracks")))
+    emit("=" * 72)
+
+    for tgt in results["targets"]:
+        emit(f"\n[{tgt}]  sparsity -> Pearson(human, vs truth) / nMSE / drop-from-full")
+        for real, m in zip(results["realized_sparsity"][tgt], results["metrics"][tgt]):
+            drop = (base - m["pearson_human"]) if base is not None else float("nan")
+            emit(f"    sparsity={real:5.3f}  r={m['pearson_human']:.4f}  "
+                 f"nmse={m['nmse_human']:.3e}  drop={drop:+.4f}")
+        if base is not None:
+            for d in (0.01, 0.02, 0.05):
+                crossed = next((real for real, m in zip(results["realized_sparsity"][tgt],
+                                                        results["metrics"][tgt])
+                                if (base - m["pearson_human"]) > d), None)
+                emit(f"    accuracy drops by >{d:.02f} at sparsity "
+                     f"{'%.2f' % crossed if crossed is not None else '>max (never)'}")
+
+    if results.get("layermap"):
+        lm = results["layermap"]
+        emit(f"\n[where pruning lands @ {results.get('layermap_level', 0.5):.0%} global]")
+        emit("    attn :  " + " ".join(f"{s:4.2f}" for s in lm["attention"]))
+        emit("    mlp  :  " + " ".join(f"{s:4.2f}" for s in lm["mlp"]))
+    emit("=" * 72)
+    with open(f"{outdir}/summary.txt", "w") as f:
+        f.write("\n".join(lines) + "\n")
 
 
 # --------------------------------------------------------------------------------------

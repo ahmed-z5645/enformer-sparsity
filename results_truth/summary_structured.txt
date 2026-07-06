@@ -1,0 +1,45 @@
+STRUCTURED PRUNING vs TRUTH (full model = 0.5184)
+
+[attention_heads]  sparsity -> Pearson(vs truth) / drop
+    sparsity=0.000  r=0.5184  drop=-0.0000
+    sparsity=0.045  r=0.5170  drop=+0.0014
+    sparsity=0.102  r=0.5137  drop=+0.0047
+    sparsity=0.148  r=0.5106  drop=+0.0078
+    sparsity=0.205  r=0.5077  drop=+0.0107
+    sparsity=0.250  r=0.5067  drop=+0.0117
+    sparsity=0.295  r=0.5057  drop=+0.0127
+    sparsity=0.352  r=0.5049  drop=+0.0135
+    sparsity=0.398  r=0.5010  drop=+0.0174
+    sparsity=0.455  r=0.4954  drop=+0.0230
+    sparsity=0.500  r=0.4942  drop=+0.0242
+    sparsity=0.545  r=0.4911  drop=+0.0274
+    sparsity=0.602  r=0.4885  drop=+0.0299
+    sparsity=0.648  r=0.4843  drop=+0.0341
+    sparsity=0.705  r=0.4776  drop=+0.0408
+    sparsity=0.750  r=0.4739  drop=+0.0445
+    sparsity=0.795  r=0.4703  drop=+0.0482
+    sparsity=0.852  r=0.4695  drop=+0.0489
+    sparsity=0.898  r=0.4694  drop=+0.0490
+    sparsity=0.955  r=0.4684  drop=+0.0500
+
+[mlp_channels]  sparsity -> Pearson(vs truth) / drop
+    sparsity=0.000  r=0.5184  drop=-0.0000
+    sparsity=0.050  r=0.5184  drop=-0.0000
+    sparsity=0.100  r=0.5184  drop=+0.0000
+    sparsity=0.150  r=0.5183  drop=+0.0001
+    sparsity=0.200  r=0.5181  drop=+0.0003
+    sparsity=0.250  r=0.5178  drop=+0.0006
+    sparsity=0.300  r=0.5176  drop=+0.0008
+    sparsity=0.350  r=0.5170  drop=+0.0014
+    sparsity=0.400  r=0.5161  drop=+0.0023
+    sparsity=0.450  r=0.5150  drop=+0.0034
+    sparsity=0.500  r=0.5145  drop=+0.0039
+    sparsity=0.550  r=0.5137  drop=+0.0047
+    sparsity=0.600  r=0.5129  drop=+0.0056
+    sparsity=0.650  r=0.5120  drop=+0.0064
+    sparsity=0.700  r=0.5114  drop=+0.0070
+    sparsity=0.750  r=0.5094  drop=+0.0091
+    sparsity=0.800  r=0.5086  drop=+0.0098
+    sparsity=0.850  r=0.5055  drop=+0.0129
+    sparsity=0.900  r=0.5024  drop=+0.0160
+    sparsity=0.950  r=0.4917  drop=+0.0268

@@ -1,0 +1,87 @@
+========================================================================
+MAGNITUDE-PRUNING vs TRUE ACCURACY SUMMARY (Enformer)
+eval: official held-out Enformer test intervals (n=256), truth = space h5 targets
+accuracy = Pearson r vs MEASURED experimental targets (human head)
+full-model accuracy (sparsity 0) = 0.5184
+  by assay: ATAC=0.502  CAGE=0.497  DNASE=0.699  Histone ChIP-seq=0.483  TF ChIP-seq=0.501
+========================================================================
+
+[attention]  sparsity -> Pearson(human, vs truth) / nMSE / drop-from-full
+    sparsity=0.000  r=0.5184  nmse=3.967e-01  drop=-0.0000
+    sparsity=0.050  r=0.5184  nmse=3.968e-01  drop=-0.0000
+    sparsity=0.100  r=0.5183  nmse=3.971e-01  drop=+0.0001
+    sparsity=0.150  r=0.5184  nmse=3.974e-01  drop=+0.0000
+    sparsity=0.200  r=0.5182  nmse=3.980e-01  drop=+0.0002
+    sparsity=0.250  r=0.5172  nmse=4.028e-01  drop=+0.0012
+    sparsity=0.300  r=0.5158  nmse=4.109e-01  drop=+0.0026
+    sparsity=0.350  r=0.5140  nmse=4.215e-01  drop=+0.0044
+    sparsity=0.400  r=0.5111  nmse=4.370e-01  drop=+0.0074
+    sparsity=0.450  r=0.5059  nmse=4.631e-01  drop=+0.0125
+    sparsity=0.500  r=0.4986  nmse=4.960e-01  drop=+0.0198
+    sparsity=0.550  r=0.4899  nmse=5.295e-01  drop=+0.0285
+    sparsity=0.600  r=0.4815  nmse=5.606e-01  drop=+0.0369
+    sparsity=0.650  r=0.4741  nmse=5.872e-01  drop=+0.0444
+    sparsity=0.700  r=0.4660  nmse=6.143e-01  drop=+0.0524
+    sparsity=0.750  r=0.4581  nmse=6.362e-01  drop=+0.0603
+    sparsity=0.800  r=0.4533  nmse=6.499e-01  drop=+0.0651
+    sparsity=0.850  r=0.4501  nmse=6.579e-01  drop=+0.0683
+    sparsity=0.900  r=0.4491  nmse=6.595e-01  drop=+0.0693
+    sparsity=0.950  r=0.4499  nmse=6.560e-01  drop=+0.0686
+    accuracy drops by >0.01 at sparsity 0.45
+    accuracy drops by >0.02 at sparsity 0.55
+    accuracy drops by >0.05 at sparsity 0.70
+
+[mlp]  sparsity -> Pearson(human, vs truth) / nMSE / drop-from-full
+    sparsity=0.000  r=0.5184  nmse=3.967e-01  drop=-0.0000
+    sparsity=0.050  r=0.5184  nmse=3.967e-01  drop=-0.0000
+    sparsity=0.100  r=0.5184  nmse=3.967e-01  drop=-0.0000
+    sparsity=0.150  r=0.5184  nmse=3.967e-01  drop=-0.0000
+    sparsity=0.200  r=0.5184  nmse=3.967e-01  drop=-0.0000
+    sparsity=0.250  r=0.5185  nmse=3.967e-01  drop=-0.0000
+    sparsity=0.300  r=0.5185  nmse=3.969e-01  drop=-0.0001
+    sparsity=0.350  r=0.5186  nmse=3.969e-01  drop=-0.0002
+    sparsity=0.400  r=0.5186  nmse=3.974e-01  drop=-0.0002
+    sparsity=0.450  r=0.5187  nmse=3.977e-01  drop=-0.0003
+    sparsity=0.500  r=0.5187  nmse=3.988e-01  drop=-0.0003
+    sparsity=0.550  r=0.5187  nmse=3.996e-01  drop=-0.0003
+    sparsity=0.600  r=0.5186  nmse=4.009e-01  drop=-0.0002
+    sparsity=0.650  r=0.5185  nmse=4.029e-01  drop=-0.0001
+    sparsity=0.700  r=0.5183  nmse=4.057e-01  drop=+0.0001
+    sparsity=0.750  r=0.5180  nmse=4.099e-01  drop=+0.0005
+    sparsity=0.800  r=0.5177  nmse=4.130e-01  drop=+0.0007
+    sparsity=0.850  r=0.5175  nmse=4.156e-01  drop=+0.0009
+    sparsity=0.900  r=0.5167  nmse=4.208e-01  drop=+0.0018
+    sparsity=0.950  r=0.5156  nmse=4.251e-01  drop=+0.0028
+    accuracy drops by >0.01 at sparsity >max (never)
+    accuracy drops by >0.02 at sparsity >max (never)
+    accuracy drops by >0.05 at sparsity >max (never)
+
+[both]  sparsity -> Pearson(human, vs truth) / nMSE / drop-from-full
+    sparsity=0.000  r=0.5184  nmse=3.967e-01  drop=-0.0000
+    sparsity=0.050  r=0.5184  nmse=3.966e-01  drop=-0.0000
+    sparsity=0.100  r=0.5184  nmse=3.968e-01  drop=+0.0000
+    sparsity=0.150  r=0.5184  nmse=3.970e-01  drop=+0.0000
+    sparsity=0.200  r=0.5184  nmse=3.977e-01  drop=+0.0000
+    sparsity=0.250  r=0.5182  nmse=3.981e-01  drop=+0.0002
+    sparsity=0.300  r=0.5174  nmse=4.025e-01  drop=+0.0010
+    sparsity=0.350  r=0.5161  nmse=4.103e-01  drop=+0.0023
+    sparsity=0.400  r=0.5142  nmse=4.226e-01  drop=+0.0042
+    sparsity=0.450  r=0.5108  nmse=4.405e-01  drop=+0.0076
+    sparsity=0.500  r=0.5052  nmse=4.693e-01  drop=+0.0132
+    sparsity=0.550  r=0.4979  nmse=5.036e-01  drop=+0.0205
+    sparsity=0.600  r=0.4895  nmse=5.374e-01  drop=+0.0289
+    sparsity=0.650  r=0.4816  nmse=5.676e-01  drop=+0.0368
+    sparsity=0.700  r=0.4752  nmse=5.884e-01  drop=+0.0432
+    sparsity=0.750  r=0.4687  nmse=6.070e-01  drop=+0.0497
+    sparsity=0.800  r=0.4635  nmse=6.176e-01  drop=+0.0549
+    sparsity=0.850  r=0.4609  nmse=6.208e-01  drop=+0.0575
+    sparsity=0.900  r=0.4592  nmse=6.193e-01  drop=+0.0592
+    sparsity=0.950  r=0.4568  nmse=6.249e-01  drop=+0.0616
+    accuracy drops by >0.01 at sparsity 0.50
+    accuracy drops by >0.02 at sparsity 0.55
+    accuracy drops by >0.05 at sparsity 0.80
+
+[where pruning lands @ 50% global]
+    attn :  0.47 0.47 0.46 0.46 0.45 0.46 0.45 0.45 0.44 0.44 0.44
+    mlp  :  0.61 0.64 0.62 0.59 0.54 0.52 0.50 0.47 0.45 0.44 0.46
+========================================================================

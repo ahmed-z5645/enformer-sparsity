@@ -1,0 +1,322 @@
+{
+  "levels": [
+    0.0,
+    0.05,
+    0.1,
+    0.15,
+    0.2,
+    0.25,
+    0.3,
+    0.35,
+    0.4,
+    0.45,
+    0.5,
+    0.55,
+    0.6,
+    0.65,
+    0.7,
+    0.75,
+    0.8,
+    0.85,
+    0.9,
+    0.95
+  ],
+  "targets": [
+    "attention_heads",
+    "mlp_channels"
+  ],
+  "metrics": {
+    "attention_heads": [
+      {
+        "pearson_human": 0.51841346658547,
+        "nmse_human": 0.39674072949588524,
+        "target": "attention_heads",
+        "amount": 0.0
+      },
+      {
+        "pearson_human": 0.5170307724892854,
+        "nmse_human": 0.40496226067048374,
+        "target": "attention_heads",
+        "amount": 0.05
+      },
+      {
+        "pearson_human": 0.5137023405569441,
+        "nmse_human": 0.4264245740968283,
+        "target": "attention_heads",
+        "amount": 0.1
+      },
+      {
+        "pearson_human": 0.5106298966306105,
+        "nmse_human": 0.44460292353702263,
+        "target": "attention_heads",
+        "amount": 0.15
+      },
+      {
+        "pearson_human": 0.5076844920410394,
+        "nmse_human": 0.46038966528029057,
+        "target": "attention_heads",
+        "amount": 0.2
+      },
+      {
+        "pearson_human": 0.5067472711666687,
+        "nmse_human": 0.46478982247808276,
+        "target": "attention_heads",
+        "amount": 0.25
+      },
+      {
+        "pearson_human": 0.5057176831592328,
+        "nmse_human": 0.467481285177139,
+        "target": "attention_heads",
+        "amount": 0.3
+      },
+      {
+        "pearson_human": 0.5048721744669085,
+        "nmse_human": 0.4720425841285238,
+        "target": "attention_heads",
+        "amount": 0.35
+      },
+      {
+        "pearson_human": 0.5009984881488456,
+        "nmse_human": 0.49140044898204865,
+        "target": "attention_heads",
+        "amount": 0.4
+      },
+      {
+        "pearson_human": 0.49541183620783047,
+        "nmse_human": 0.5059608358315922,
+        "target": "attention_heads",
+        "amount": 0.45
+      },
+      {
+        "pearson_human": 0.4941727087729151,
+        "nmse_human": 0.506025912711106,
+        "target": "attention_heads",
+        "amount": 0.5
+      },
+      {
+        "pearson_human": 0.4910531593470613,
+        "nmse_human": 0.5167715127189825,
+        "target": "attention_heads",
+        "amount": 0.55
+      },
+      {
+        "pearson_human": 0.4885256562779891,
+        "nmse_human": 0.5235947023225634,
+        "target": "attention_heads",
+        "amount": 0.6
+      },
+      {
+        "pearson_human": 0.48429982856925524,
+        "nmse_human": 0.5398737115903155,
+        "target": "attention_heads",
+        "amount": 0.65
+      },
+      {
+        "pearson_human": 0.47760380643852224,
+        "nmse_human": 0.5701258818554907,
+        "target": "attention_heads",
+        "amount": 0.7
+      },
+      {
+        "pearson_human": 0.47393217705481455,
+        "nmse_human": 0.5810175432921983,
+        "target": "attention_heads",
+        "amount": 0.75
+      },
+      {
+        "pearson_human": 0.4702571052765582,
+        "nmse_human": 0.6015242940485762,
+        "target": "attention_heads",
+        "amount": 0.8
+      },
+      {
+        "pearson_human": 0.4695263147489304,
+        "nmse_human": 0.6018135441072417,
+        "target": "attention_heads",
+        "amount": 0.85
+      },
+      {
+        "pearson_human": 0.46943511844574703,
+        "nmse_human": 0.5985083510300244,
+        "target": "attention_heads",
+        "amount": 0.9
+      },
+      {
+        "pearson_human": 0.46842723000905495,
+        "nmse_human": 0.6041097516134136,
+        "target": "attention_heads",
+        "amount": 0.95
+      }
+    ],
+    "mlp_channels": [
+      {
+        "pearson_human": 0.51841346658547,
+        "nmse_human": 0.39674072949588524,
+        "target": "mlp_channels",
+        "amount": 0.0
+      },
+      {
+        "pearson_human": 0.5184129579037927,
+        "nmse_human": 0.3967415622562124,
+        "target": "mlp_channels",
+        "amount": 0.05
+      },
+      {
+        "pearson_human": 0.5184104530554665,
+        "nmse_human": 0.3967193922061678,
+        "target": "mlp_channels",
+        "amount": 0.1
+      },
+      {
+        "pearson_human": 0.5182931747253953,
+        "nmse_human": 0.39705432100929616,
+        "target": "mlp_channels",
+        "amount": 0.15
+      },
+      {
+        "pearson_human": 0.5181120206202998,
+        "nmse_human": 0.3974048736395982,
+        "target": "mlp_channels",
+        "amount": 0.2
+      },
+      {
+        "pearson_human": 0.5177983405567452,
+        "nmse_human": 0.39795579437141826,
+        "target": "mlp_channels",
+        "amount": 0.25
+      },
+      {
+        "pearson_human": 0.5175684766028902,
+        "nmse_human": 0.3985249480714884,
+        "target": "mlp_channels",
+        "amount": 0.3
+      },
+      {
+        "pearson_human": 0.5169711068380416,
+        "nmse_human": 0.40003880158587485,
+        "target": "mlp_channels",
+        "amount": 0.35
+      },
+      {
+        "pearson_human": 0.5160932655601901,
+        "nmse_human": 0.4022560543326074,
+        "target": "mlp_channels",
+        "amount": 0.4
+      },
+      {
+        "pearson_human": 0.5149818884635516,
+        "nmse_human": 0.4050742140515343,
+        "target": "mlp_channels",
+        "amount": 0.45
+      },
+      {
+        "pearson_human": 0.514466784413876,
+        "nmse_human": 0.40691264903182356,
+        "target": "mlp_channels",
+        "amount": 0.5
+      },
+      {
+        "pearson_human": 0.5137481132404119,
+        "nmse_human": 0.4095014243314594,
+        "target": "mlp_channels",
+        "amount": 0.55
+      },
+      {
+        "pearson_human": 0.512852036972448,
+        "nmse_human": 0.4093808564146565,
+        "target": "mlp_channels",
+        "amount": 0.6
+      },
+      {
+        "pearson_human": 0.5120234481082777,
+        "nmse_human": 0.41201284685083195,
+        "target": "mlp_channels",
+        "amount": 0.65
+      },
+      {
+        "pearson_human": 0.5113775982162057,
+        "nmse_human": 0.413428835720191,
+        "target": "mlp_channels",
+        "amount": 0.7
+      },
+      {
+        "pearson_human": 0.5093575085744134,
+        "nmse_human": 0.41582542078499257,
+        "target": "mlp_channels",
+        "amount": 0.75
+      },
+      {
+        "pearson_human": 0.5086120333666548,
+        "nmse_human": 0.41556324785707177,
+        "target": "mlp_channels",
+        "amount": 0.8
+      },
+      {
+        "pearson_human": 0.5054978377976995,
+        "nmse_human": 0.4233811747697429,
+        "target": "mlp_channels",
+        "amount": 0.85
+      },
+      {
+        "pearson_human": 0.5023855828498002,
+        "nmse_human": 0.4333977057473768,
+        "target": "mlp_channels",
+        "amount": 0.9
+      },
+      {
+        "pearson_human": 0.4916560557074649,
+        "nmse_human": 0.46021435908133274,
+        "target": "mlp_channels",
+        "amount": 0.95
+      }
+    ]
+  },
+  "realized_sparsity": {
+    "attention_heads": [
+      0.0,
+      0.045454545454545456,
+      0.10227272727272728,
+      0.14772727272727273,
+      0.20454545454545456,
+      0.25,
+      0.29545454545454547,
+      0.3522727272727273,
+      0.3977272727272727,
+      0.45454545454545453,
+      0.5,
+      0.5454545454545454,
+      0.6022727272727273,
+      0.6477272727272727,
+      0.7045454545454546,
+      0.75,
+      0.7954545454545454,
+      0.8522727272727273,
+      0.8977272727272727,
+      0.9545454545454546
+    ],
+    "mlp_channels": [
+      0.0,
+      0.05001183712121212,
+      0.09999408143939394,
+      0.15000591856060605,
+      0.19998816287878787,
+      0.25,
+      0.3000118371212121,
+      0.3499940814393939,
+      0.4000059185606061,
+      0.4499881628787879,
+      0.5,
+      0.5500118371212122,
+      0.5999940814393939,
+      0.6500059185606061,
+      0.6999881628787878,
+      0.75,
+      0.8000118371212122,
+      0.8499940814393939,
+      0.9000059185606061,
+      0.9499881628787878
+    ]
+  },
+  "eval_set": "official held-out Enformer test intervals (n=256), truth = space h5 targets",
+  "baseline_human": 0.5184119653454078
+}
