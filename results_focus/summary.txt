@@ -1,0 +1,74 @@
+==============================================================================
+FOCUS / BLOCK-SPARSE ATTENTION / MECHANISM BREAKDOWN
+N=64 held-out test windows; accuracy = Pearson r vs measured tracks
+==============================================================================
+
+[1] FOCUS  (entropy ceiling ln(1536) = 7.337 nats; the transformer attends over 1,536
+    positions -- the crop to 896 happens AFTER it)
+  mean focus 1-H/lnN : 0.347
+  mean effective span: 180 of 1536 keys (12% of context)
+  mean attn distance : 25.8 kb
+  mass outside the scored 896-bin crop: 40.6%
+  most focused head  : L0H0  span 16 keys, focus 0.622
+  most diffuse head  : L10H5  span 892 keys, focus 0.074
+  by layer:
+    layer      0      1      2      3      4      5      6      7      8      9     10
+    span      53     79    120    105    103    117    144    218    217    326    497
+    focus   0.49   0.45   0.40   0.41   0.38   0.37   0.34   0.28   0.28   0.24   0.18
+    dist    14.5   12.5   16.9   19.7   19.4   17.8   36.3   35.6   38.7   35.7   37.1   (kb)
+  Spearman(per-key attention mass, target signal) = +0.339  (shuffled control -0.004)
+
+[2] BLOCK-SPARSE ATTENTION  (masking the MAP, not the weights)
+  baseline (dense attention): r = 0.5203
+  top-k per query  [data-dependent]
+    top-k k=2                          density=  0.1%  r=0.4364  drop=+0.0839
+    top-k k=4                          density=  0.3%  r=0.4715  drop=+0.0488
+    top-k k=8                          density=  0.5%  r=0.4957  drop=+0.0247
+    top-k k=16                         density=  1.0%  r=0.5100  drop=+0.0103
+    top-k k=24                         density=  1.6%  r=0.5150  drop=+0.0053
+    top-k k=32                         density=  2.1%  r=0.5172  drop=+0.0031
+    top-k k=48                         density=  3.1%  r=0.5194  drop=+0.0009
+    top-k k=64                         density=  4.2%  r=0.5204  drop=-0.0000
+    top-k k=128                        density=  8.3%  r=0.5214  drop=-0.0011
+    top-k k=256                        density= 16.7%  r=0.5214  drop=-0.0011
+    top-k k=512                        density= 33.3%  r=0.5209  drop=-0.0006
+  uniform band     [structural]
+    band w=+/-8                        density=  1.1%  r=0.4323  drop=+0.0880
+    band w=+/-16                       density=  2.1%  r=0.4609  drop=+0.0594
+    band w=+/-32                       density=  4.2%  r=0.4884  drop=+0.0319
+    band w=+/-64                       density=  8.2%  r=0.5041  drop=+0.0162
+    band w=+/-91 (matched c=0.5)       density= 11.6%  r=0.5079  drop=+0.0124
+    band w=+/-128                      density= 16.0%  r=0.5126  drop=+0.0078
+    band w=+/-178 (matched c=1.0)      density= 21.9%  r=0.5165  drop=+0.0038
+    band w=+/-256                      density= 30.6%  r=0.5189  drop=+0.0014
+    band w=+/-341 (matched c=2.0)      density= 39.5%  r=0.5195  drop=+0.0008
+    band w=+/-512                      density= 55.6%  r=0.5202  drop=+0.0001
+  focus-adaptive band [per-layer, from measured span]
+    adaptive c=0.5                     density= 11.5%  r=0.5136  drop=+0.0068
+    adaptive c=1.0                     density= 21.9%  r=0.5195  drop=+0.0008
+    adaptive c=2.0                     density= 39.5%  r=0.5199  drop=+0.0004
+  signal-aligned blocks [ORACLE -- uses labels]
+    signal top-10%                     density=  8.2%  r=0.5015  drop=+0.0189
+    signal top-20%                     density= 16.1%  r=0.5098  drop=+0.0106
+    signal top-30%                     density= 20.1%  r=0.5130  drop=+0.0073
+    signal top-50%                     density= 32.1%  r=0.5161  drop=+0.0042
+    signal top-100% (flanks dropped only) density= 60.1%  r=0.5197  drop=+0.0007
+  random blocks    [control]
+    random 10%                         density=  8.2%  r=0.4988  drop=+0.0215
+    random 20%                         density= 16.1%  r=0.5060  drop=+0.0143
+    random 30%                         density= 20.1%  r=0.5110  drop=+0.0093
+    random 50%                         density= 32.1%  r=0.5145  drop=+0.0059
+    random 100%                        density= 60.1%  r=0.5197  drop=+0.0007
+
+[3] MECHANISM BREAKDOWN
+  params : MLP 103.9M  attention 70.3M   (1.48:1)
+  GFLOP/layer at n=1536: MLP 29.0  attention 34.4  (0.84:1)
+    attention = 19.9 projections + 14.5 quadratic
+    the quadratic part -- all a block-sparse map can remove -- is 42% of attention, 23% of the layer
+  single-head ablation: mean drop +0.00028, max +0.00187 (L9H5)
+  MLP-block ablation  : mean drop +0.00059, max +0.00106 (L10)
+  Spearman(head focus, head importance) = -0.026
+  head importance by layer (sum over its 8 heads) vs MLP block:
+    layer       0       1       2       3       4       5       6       7       8       9      10
+    attn  -0.0001 +0.0009 +0.0020 +0.0027 +0.0010 +0.0014 +0.0028 +0.0037 +0.0009 +0.0055 +0.0038
+    mlp   +0.0003 +0.0004 +0.0004 +0.0007 +0.0005 +0.0007 +0.0005 +0.0005 +0.0007 +0.0007 +0.0011

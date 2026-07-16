@@ -195,12 +195,20 @@ def _enformer_block_modules(model):
     return [(i, blk) for i, blk in enumerate(model.transformer)]
 
 
-def _install_enformer_attn_capture(model):
+def _install_enformer_attn_capture(model, mask_fn=None, capture: bool = True):
     """Per-instance monkey-patch of Attention.forward to stash post-softmax weights.
 
     enformer-pytorch's Attention computes softmax internally and does not return it, so we
     faithfully re-run its forward (source pinned at enformer-pytorch 0.8.11) and set
     `module._cap_attn`. Returns an uninstall() that restores the original bound methods.
+
+    `mask_fn(logits, layer_idx) -> logits`, if given, is applied to the pre-softmax logits
+    (shape (b, h, i, j)); this is the single injection point used by the block-sparse
+    attention study in enformer_focus. Because softmax is monotone, masking logits is
+    equivalent to keeping the surviving post-softmax weights and renormalizing.
+
+    `capture=False` skips stashing `_cap_attn`, which otherwise retains ~830 MB across the
+    11 layers (11 x 8 x 1536^2 fp32) -- pointless when we only want the model's output.
     """
     import types
     from einops import rearrange
@@ -223,23 +231,28 @@ def _install_enformer_attn_capture(model):
         rel_logits = einsum("b h i d, h j d -> b h i j", q + self.rel_pos_bias, rel_k)
         rel_logits = relative_shift(rel_logits)
         logits = content_logits + rel_logits
+        if mask_fn is not None:
+            logits = mask_fn(logits, self._cap_layer)
         attn = logits.softmax(dim=-1)
-        self._cap_attn = attn.detach()          # <-- capture (pre-dropout; dropout=0 in eval)
+        if capture:
+            self._cap_attn = attn.detach()      # <-- capture (pre-dropout; dropout=0 in eval)
         attn = self.attn_dropout(attn)
         out = einsum("b h i j, b h j d -> b h i d", attn, v)
         out = rearrange(out, "b h n d -> b n (h d)")
         return self.to_out(out)
 
     originals = []
-    for _, mod in _enformer_attn_modules(model):
+    for li, mod in _enformer_attn_modules(model):
+        mod._cap_layer = li                     # mask_fn needs to know which layer it is in
         originals.append((mod, mod.forward))
         mod.forward = types.MethodType(patched_forward, mod)
 
     def uninstall():
         for mod, fn in originals:
             mod.forward = fn
-            if hasattr(mod, "_cap_attn"):
-                del mod._cap_attn
+            for attr in ("_cap_attn", "_cap_layer"):
+                if hasattr(mod, attr):
+                    delattr(mod, attr)
     return uninstall
 
 
