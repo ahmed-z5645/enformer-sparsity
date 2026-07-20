@@ -9,7 +9,7 @@ Phase 1: unstructured global magnitude pruning (attention / mlp / both), 0->95% 
 Phase 2: structured pruning (whole attention heads / mlp channels), same grid.
 Each phase saves figures + summary + json incrementally so partial results survive interruption.
 
-Usage: python run_pruning_truth.py [N_TEST=256] [OUT=results_truth]
+Usage: python experiments/03_truth/run_pruning_truth.py [N_TEST=256] [OUT=experiments/03_truth/results]
 """
 import json
 import os
@@ -24,7 +24,7 @@ from enformer_capacity import log, pick_device, load_enformer, encode_windows
 torch.set_grad_enabled(False)
 
 N_TEST = int(sys.argv[1]) if len(sys.argv) > 1 else 256
-OUT = sys.argv[2] if len(sys.argv) > 2 else "results_truth"
+OUT = sys.argv[2] if len(sys.argv) > 2 else "experiments/03_truth/results"
 FASTA = "data/hg38.fa"
 GRID = [round(x, 2) for x in np.arange(0.0, 0.96, 0.05)]
 EVAL_SET = f"official held-out Enformer test intervals (n={N_TEST}), truth = space h5 targets"

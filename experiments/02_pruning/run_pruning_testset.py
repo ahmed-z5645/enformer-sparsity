@@ -6,7 +6,7 @@ intervals) instead of random hg38 windows, with a finer/larger sweep, and adds a
 
 Scoring is still fidelity-to-full-model (Pearson r + nMSE of pruned vs unpruned predictions),
 because the experimental target tracks are gated behind a requester-pays bucket (no labels
-locally). Writes everything to results_pruning/, saving incrementally so a late failure cannot
+locally). Writes everything to experiments/02_pruning/results/, saving incrementally so a late failure cannot
 lose the earlier phases.
 
 Usage: python run_pruning_testset.py [n_test]   (default 256)
@@ -20,7 +20,7 @@ import enformer_capacity as ec
 import enformer_pruning as ep
 
 N_TEST = int(sys.argv[1]) if len(sys.argv) > 1 else 256
-OUT = sys.argv[2] if len(sys.argv) > 2 else "results_pruning"
+OUT = sys.argv[2] if len(sys.argv) > 2 else "experiments/02_pruning/results"
 GRID = tuple(round(x, 2) for x in np.arange(0.0, 0.951, 0.05))   # 0.00 .. 0.95 step 0.05
 
 device = ec.pick_device("mps")

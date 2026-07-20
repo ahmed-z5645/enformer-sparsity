@@ -2,7 +2,7 @@
 
 Mirrors run_analysis.py. Reuses the hg38 64-window pipeline, computes the full-model
 reference predictions, sweeps unstructured L1 magnitude pruning over attention / mlp / both,
-and writes figures + summary + JSON to results_pruning/.
+and writes figures + summary + JSON to experiments/02_pruning/results/.
 """
 import sys
 import numpy as np
@@ -33,7 +33,8 @@ results = ep.run_sparsity_sweep(
     layermap_level=0.5,
 )
 
-ep.make_pruning_figures(results, outdir="results_pruning")
-ep.write_pruning_summary(results, outdir="results_pruning")
-ep.save_results(results, outdir="results_pruning")
-ec.log("saved figures + results_pruning/summary.txt + pruning_metrics.json")
+OUT = "experiments/02_pruning/results"
+ep.make_pruning_figures(results, outdir=OUT)
+ep.write_pruning_summary(results, outdir=OUT)
+ep.save_results(results, outdir=OUT)
+ec.log(f"saved figures + {OUT}/summary.txt + pruning_metrics.json")

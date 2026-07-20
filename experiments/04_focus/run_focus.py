@@ -1,6 +1,6 @@
 """Driver for the focus / block-sparse-attention / mechanism-breakdown phase.
 
-  python run_focus.py [N=64] [OUT=results_focus] [PHASES=abc]
+  python experiments/04_focus/run_focus.py [N=64] [OUT=experiments/04_focus/results] [PHASES=abc]
 
 Phases (each checkpoints its JSON, so a crashed run resumes by dropping the finished letters):
   a  focus + locality        -- item 1
@@ -29,7 +29,7 @@ from enformer_capacity import (_enformer_attn_modules, _install_enformer_attn_ca
 torch.set_grad_enabled(False)
 
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 64
-OUT = sys.argv[2] if len(sys.argv) > 2 else "results_focus"
+OUT = sys.argv[2] if len(sys.argv) > 2 else "experiments/04_focus/results"
 PHASES = (sys.argv[3] if len(sys.argv) > 3 else "abc").lower()
 FASTA = "data/hg38.fa"
 BLOCK = 64
@@ -80,9 +80,9 @@ def phase_a(model, encoded, targets, device):
     """Item 1: focus + locality.
 
     Collected twice, deliberately:
-      - hg38 windows (seed 0, the capacity-phase set): drift gate against results/stats.npz,
-        and the source of the adaptive band widths. Using an INDEPENDENT set to choose the
-        widths keeps the 'focus predicts prunability' claim from being circular.
+      - hg38 windows (seed 0, the capacity-phase set): drift gate against the capacity
+        stats.npz, and the source of the adaptive band widths. Using an INDEPENDENT set to
+        choose the widths keeps the 'focus predicts prunability' claim from being circular.
       - the eval windows: per-key mass, paired with each window's own targets, for the
         signal-alignment correlation.
     """
@@ -91,9 +91,10 @@ def phase_a(model, encoded, targets, device):
     geom_hg = ef.collect_attention_geometry(model, encode_windows(hg), device)
 
     if HG_N == 64:
-        ref = np.load("results/stats.npz")["attn_entropy"]
+        CAP_STATS = "experiments/01_capacity/results/stats.npz"
+        ref = np.load(CAP_STATS)["attn_entropy"]
         drift = float(np.abs(geom_hg["attn_entropy"] - ref).max())
-        log(f"  entropy drift vs results/stats.npz: max |diff| = {drift:.3e}")
+        log(f"  entropy drift vs {CAP_STATS}: max |diff| = {drift:.3e}")
         if drift > 1e-3:
             log("  WARNING: re-implemented forward has drifted from the phase-1 capture")
 

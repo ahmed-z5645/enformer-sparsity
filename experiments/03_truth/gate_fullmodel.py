@@ -4,7 +4,7 @@ Loads the full (unpruned) model, predicts on a small set of official test interv
 the predictions against the MEASURED experimental targets (the yangyz1230/space h5 mirror). If
 the pipeline (interval->input padding, 896-bin alignment, track ordering) is correct, the mean
 Pearson r vs truth should land near Enformer's published ~0.6 (CAGE/DNASE high, ChIP lower).
-A misaligned pipeline collapses to ~0. Writes results_truth/GATE.json with a pass/fail flag.
+A misaligned pipeline collapses to ~0. Writes experiments/03_truth/results/GATE.json with a pass/fail flag.
 
 Usage: python gate_fullmodel.py [N_GATE=24]
 """
@@ -21,7 +21,7 @@ torch.set_grad_enabled(False)
 
 N_GATE = int(sys.argv[1]) if len(sys.argv) > 1 else 24
 FASTA = "data/hg38.fa"
-OUT = "results_truth"
+OUT = "experiments/03_truth/results"
 PASS_THRESHOLD = 0.45            # healthy alignment lands ~0.55-0.65; misalignment ~0.0
 os.makedirs(OUT, exist_ok=True)
 

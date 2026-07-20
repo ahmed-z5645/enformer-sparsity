@@ -42,9 +42,10 @@ log(f"  resid-norm range [{stats['resid_norm'].min():.1f}, {stats['resid_norm'].
 assert (stats["attn_entropy"] <= attn_maxent + 1e-3).all(), "entropy exceeds theoretical max"
 assert ((stats["attn_mass_frac"] > 0) & (stats["attn_mass_frac"] <= 1)).all(), "frac out of (0,1]"
 
-fig_meta = make_figures(stats, outdir="results")
-write_summary(stats, fig_meta, outdir="results")
+OUT = "experiments/01_capacity/results"
+fig_meta = make_figures(stats, outdir=OUT)
+write_summary(stats, fig_meta, outdir=OUT)
 
-np.savez("results/stats.npz", **{k: v for k, v in stats.items()
-                                 if isinstance(v, np.ndarray)})
-log("saved figures + results/summary.txt + results/stats.npz")
+np.savez(f"{OUT}/stats.npz", **{k: v for k, v in stats.items()
+                                if isinstance(v, np.ndarray)})
+log(f"saved figures + {OUT}/summary.txt + {OUT}/stats.npz")

@@ -7,7 +7,7 @@
 Basenji2/Enformer test data — free, no GCP), human head, 5313 tracks × 896 bins.
 **Sweep:** 0→95% sparsity in 5% steps × {attention, MLP, both}, plus structured head/channel pruning.
 
-This is the **true-accuracy** upgrade of the earlier fidelity study (`../results_pruning/`). There
+This is the **true-accuracy** upgrade of the earlier fidelity study (`../../02_pruning/results/`). There
 "accuracy" was agreement with the full model (no labels available). Here we score against the
 **real measured signal**, so sparsity-0 is the model's *actual* correlation with experiment and
 every curve shows how that real accuracy degrades under pruning.

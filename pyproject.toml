@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "enformer-sparsity"
+version = "0.1.0"
+description = "Capacity analysis and magnitude pruning of the Enformer genomic transformer."
+requires-python = ">=3.11"
+dependencies = [
+    "torch>=2.0",
+    "enformer-pytorch>=0.8",
+    "einops>=0.6",
+    "numpy>=1.24",
+    "matplotlib>=3.7",
+    "h5py>=3.8",
+    "pyfaidx>=0.7",
+]
+
+# The three shared modules live in src/ and are exposed as top-level importable
+# modules (`import enformer_capacity`, etc.). After `pip install -e .` the runner
+# scripts under experiments/ can import them regardless of the current directory.
+[tool.setuptools]
+package-dir = {"" = "src"}
+py-modules = ["enformer_capacity", "enformer_pruning", "enformer_focus"]
